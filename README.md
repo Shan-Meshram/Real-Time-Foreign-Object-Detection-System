@@ -1,47 +1,84 @@
-# YOLOv8 Webcam Object Detection
+# Real-Time Foreign Object Detection System
 
-## Repository Name: yolov8-webcam-object-detection
+A prototype that watches a live camera feed and flags any object that should not be in the scene. It uses a pretrained **YOLOv8** model for detection and **OpenCV** for camera input and on-screen display.
 
-## Description
+## How it works
 
-This repository contains a Python script for real-time object detection using YOLOv8 with a webcam. The script captures live video from the webcam or Intel RealSense Computer Vision, detects objects in the video stream using the YOLOv8 model, and overlays bounding boxes and labels on the detected objects in real-time. Additionally, it provides functionality to save snapshots with detected objects.
+```
+Webcam → OpenCV reads a frame → YOLOv8 detects objects → rule: "is it allowed?" → draw boxes + alert
+```
 
-The script is designed to be easy to use and customizable, making it suitable for beginners and those interested in experimenting with object detection using YOLOv8.
+1. **OpenCV** opens the camera and reads one frame at a time.
+2. **YOLOv8** (via Ultralytics) detects objects in each frame and returns a bounding box, a class name and a confidence score for each.
+3. **Foreign-object rule:** classes listed in `ALLOWED` (currently only `person`) are treated as normal. Every other detected class is flagged as a foreign object.
+4. The annotated frame is shown live with an FPS counter and a red alert line listing the foreign objects.
 
-## Prerequisites
+The model is **pretrained** (`model.pt`). No training was done in this project, so the model can only detect the classes it already knows. The foreign-object rule is a simple hard-coded filter on top of the detections.
 
-Before running the script, ensure you have the following dependencies installed:
+## Files
 
-- Python 3
-- OpenCV (`pip install opencv-python`)
-- Ultralytics (`pip install ultralytics`)
-- Pre-trained YOLOv8 model (provide your model path in the script)
-- PyRealSense2 (`pip install pyrealsense2`) (optional, for working with RealSense cameras)
-- [PyRealSense2](https://github.com/IntelRealSense/librealsense) (optional, for working with RealSense cameras)
+| File | Purpose |
+|---|---|
+| `foreign_object.py` | Main demo: detects objects, flags foreign ones, shows FPS, saves snapshots |
+| `app.py` | Earlier/simpler version: live detection with tracking and a total object count |
+| `model.pt` | Pretrained YOLOv8 weights |
+| `yolo vs opencv.odp` | Slides explaining the roles of YOLO and OpenCV |
+
+## Requirements
+
+- Python 3.8+
+- A webcam
+- Packages:
+
+```bash
+pip install ultralytics opencv-python
+```
 
 ## Usage
 
-1. Clone the repository or download the script `app.py`.
-2. Install the required dependencies.
-3. Make sure you have a pre-trained YOLOv8 model (`.pt` file) and provide its path in the script.
-4. Run the script using the following command:
-python yolov8.py
+```bash
+python foreign_object.py
+```
 
-5. The webcam will activate, and you'll see live video with object detection overlays.
-6. Press 's' to save a snapshot with detected objects.
-7. Press 'ESC' to exit the program.
+A window opens with the live camera feed.
 
-## Customization
+| Key | Action |
+|---|---|
+| `q` | Quit |
+| `s` | Save the current annotated frame as `alert.jpg` |
 
-- You can adjust the confidence threshold, NMS threshold, and input resolution in the `load_model()` function.
-- Modify the `save_image()` function to customize the save directory or filename format.
+To run `app.py` (object count only):
 
-## Additional Resources
+```bash
+python app.py
+```
 
-- For training YOLOv8 on a custom dataset, you can use the [Roboflow platform](https://roboflow.com/).
-- To learn how to train YOLOv8 on a custom dataset using a Google Colab notebook, refer to [this Colab notebook](https://colab.research.google.com/github/roboflow-ai/notebooks/blob/main/notebooks/train-yolov8-object-detection-on-custom-dataset.ipynb#scrollTo=D2YkphuiaE7_).
-- Models: https://docs.ultralytics.com/tasks/detect/#models
+Press `q` to quit.
+
+## Configuration
+
+Edit these in `foreign_object.py`:
+
+- `ALLOWED = {"person"}`: classes that are **not** treated as foreign. Add more names to allow them (e.g. `{"person", "chair"}`). Names must match the model's class names, which `app.py` prints at startup via `model.names`.
+- `conf=0.5`: minimum confidence for a detection to be kept. Lower it to catch more objects (more false alarms); raise it for fewer false alarms (may miss real objects).
+- `imgsz=480`: input size the frame is resized to. Smaller is faster, larger can be more accurate.
+- `cv2.VideoCapture(0)`: camera index. Use `1` for a second camera, or a file path such as `"video.mp4"` to run on a recorded video.
+
+## Limitations
+
+- Uses a pretrained model, so it can only recognise the object classes the model was trained on.
+- "Foreign" is defined by a fixed rule (anything not in `ALLOWED`), not learned from data.
+- Tested only with a webcam in a normal environment, not in industrial conditions (dust, vibration, a moving conveyor, poor lighting).
+- No accuracy metrics (precision, recall, mAP) have been measured.
+
+## Future work
+
+- Collect and label images of real contaminants and **fine-tune** YOLOv8 on a custom dataset.
+- Evaluate with precision, recall and mAP.
+- Use object tracking IDs to count each object once and follow it across frames.
+- Trigger an output (alarm, or an actuator such as an air-suction nozzle) when a foreign object is detected.
+- Optimise for edge devices (smaller model, ONNX/TensorRT export) and support depth cameras such as Intel RealSense (commented-out starter code is in `app.py`).
+
 ## Acknowledgments
 
-- This script is based on Ultralytics' YOLOv5 repository.
-- Special thanks to the Ultralytics team for their excellent work on YOLOv8 and other object detection models.
+Built with [Ultralytics YOLOv8](https://docs.ultralytics.com/) and [OpenCV](https://opencv.org/). The basic webcam detection loop follows the standard Ultralytics usage pattern; the foreign-object rule, FPS display, alert overlay and snapshot key are added on top.
